@@ -12,7 +12,31 @@ VAULT_PROFILE=${VAULT_PROFILE:-course-verify}
 headers=(-H "X-Vault-Token: $VAULT_ADMIN_TOKEN" -H 'Content-Type: application/json')
 if [[ -n ${VAULT_NAMESPACE:-} ]]; then headers+=(-H "X-Vault-Namespace: $VAULT_NAMESPACE"); fi
 api() { curl --fail-with-body -sS "${headers[@]}" "$@"; }
-api -X POST "$VAULT_ADDR/v1/sys/activation-flags/oauth-resource-server/activate" > /dev/null
+# OAuth Resource Server requires explicit activation before Vault 2.1.0.
+# Vault 2.1.0 and later no longer require feature activation.
+# Reference: https://developer.hashicorp.com/vault/docs/updates/release-notes#vault-2-1-0-minor-release
+
+vault_version=$(curl --fail-with-body -sS \
+  "$VAULT_ADDR/v1/sys/health?standbyok=true&perfstandbyok=true" \
+  | jq -er '.version')
+
+printf 'Detected Vault server version: %s\n' "$vault_version"
+
+if [[ $vault_version =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)(\+[^[:space:]]+)?$ ]]; then
+  major=${BASH_REMATCH[1]}
+  minor=${BASH_REMATCH[2]}
+else
+  printf 'ERROR: Unsupported Vault version format: %s\n' "$vault_version" >&2
+  exit 1
+fi
+
+if (( major > 2 || (major == 2 && minor >= 1) )); then
+  echo 'SKIP: OAuth Resource Server activation is not required.'
+else
+  echo 'Activating OAuth Resource Server...'
+  api -X POST "$VAULT_ADDR/v1/sys/activation-flags/oauth-resource-server/activate" > /dev/null
+  echo 'PASS: OAuth Resource Server activated.'
+fi
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 jq -n --arg issuer "$VERIFY_ISSUER" --arg jwks "$VERIFY_JWKS_URI" '{issuer_id:$issuer,use_jwks:true,jwks_uri:$jwks,user_claim:"sub",supported_algorithms:["RS256"],jwt_type:"access_token",no_default_policy:true,optional_authorization_details:false,enabled:true}' > "$work/profile.json"
 # A dedicated profile is required. Reuse only after inspecting the same issuer/binding.
