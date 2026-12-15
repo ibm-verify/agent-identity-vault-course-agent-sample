@@ -6,6 +6,13 @@ SPDX-License-Identifier: Apache-2.0
 
 # Start the Course Agent lab
 
+Choose one deployment:
+
+- **SaaS (default):** follow the steps below.
+- **Standalone:** follow [Standalone setup](standalone/README.md), including [automatic agent synchronization](sync/iai-vault-sync/README.md). Do not create the SaaS runtime applications or webhook.
+
+## SaaS
+
 1. Extract this archive into a new folder. Do not overlay it on an existing configured lab.
 2. Open `SETUP-GUIDE.md` and begin with workstation preparation.
 3. Create `lab.env` by copying `lab.env.example` in this repository root, alongside README.md.

@@ -1,0 +1,25 @@
+PASS: Bash syntax
+PASS: Python syntax
+PASS: YAML, custom event JSON schema parsing and unchanged SaaS create/patch definitions
+PASS: mapper filters, deletion without status, batch mapping, receiver validation and failure behavior
+test_alias_removal_and_purge (__main__.Tests.test_alias_removal_and_purge) ... ok
+test_conflict (__main__.Tests.test_conflict) ... ok
+test_identity_client_eligibility (__main__.Tests.test_identity_client_eligibility) ... ok
+test_lifecycle (__main__.Tests.test_lifecycle) ... ok
+test_oauth_binding_and_policy_override (__main__.Tests.test_oauth_binding_and_policy_override) ... ok
+test_uc3_baseline (__main__.Tests.test_uc3_baseline) ... ok
+test_unallowlisted (__main__.Tests.test_unallowlisted) ... ok
+test_unmanaged (__main__.Tests.test_unmanaged) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.011s
+
+OK
+test_queue (__main__.Test.test_queue) ... queued 7f06799e-aad8-4121-991d-2f39880a76c8
+queued 7f06799e-aad8-4121-991d-2f39880a76c8
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.548s
+
+OK

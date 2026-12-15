@@ -1,0 +1,33 @@
+---
+version: "26.03"
+logging:
+  level: info
+receiver:
+  server:
+    ssl:
+      key: "ks:server/key"
+      certificate: "ks:server/cert"
+    base_url: "https://antenna-receiver:9043"
+  event_types:
+    - "urn:ietf:params:scim:event:prov:create:full"
+    - "urn:ietf:params:scim:event:prov:patch:full"
+    - "https://example.invalid/events/iai-agent-lifecycle"
+  management:
+    enabled: true
+  runtime:
+    enabled: true
+    worker_threads: 1
+    cleaner_interval_in_secs: 60
+    event_states_to_clean:
+      - "actioned"
+      - "errored"
+    action_rules:
+      - event_type: "urn:ietf:params:scim:event:prov:create:full"
+        type: javascript
+        content: "@js/vault_iai_agent_action.js"
+      - event_type: "urn:ietf:params:scim:event:prov:patch:full"
+        type: javascript
+        content: "@js/vault_iai_agent_action.js"
+      - event_type: "https://example.invalid/events/iai-agent-lifecycle"
+        type: javascript
+        content: "@js/vault_iai_agent_action.js"

@@ -1,0 +1,1 @@
+outputData.consentItems=[];if(credentialOK()){var original=requestContext.authorization_details[0],detail={};Object.keys(original).forEach(function(k){if(k!=='___id___')detail[k]=original[k];});outputData.consentItems=[expected.credentialScope,detail];}

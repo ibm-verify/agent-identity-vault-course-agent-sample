@@ -1,0 +1,42 @@
+services:
+  antenna-transmitter:
+    image: icr.io/ibm-verify/ibm-verify-antenna-transmitter:26.03.0
+    platform: linux/amd64
+    hostname: antenna-transmitter
+    ports: ["127.0.0.1:${TX_PORT:-9044}:9044"]
+    volumes:
+      - ./runtime/tx:/configs:ro
+      - tx-db:/db
+    environment:
+      SSL_CERT_FILE: /configs/keys/trust.pem
+  antenna-receiver:
+    image: icr.io/ibm-verify/ibm-verify-antenna-receiver:26.03.0
+    platform: linux/amd64
+    hostname: antenna-receiver
+    ports: ["127.0.0.1:${RX_PORT:-9043}:9043"]
+    volumes:
+      - ./runtime/rx:/configs:ro
+      - rx-db:/db
+    environment:
+      SSL_CERT_FILE: /configs/keys/trust.pem
+  sync-relay:
+    image: python:3.12-slim
+    command: ["python", "-u", "/app/relay.py"]
+    env_file: ./runtime/relay.env
+    ports: ["127.0.0.1:${RELAY_PORT:-18080}:8080"]
+    volumes:
+      - ./relay:/app:ro
+      - ./runtime/relay:/state
+      - ./runtime/certs/ca.pem:/certs/ca.pem:ro
+  fluent-bit:
+    image: cr.fluentbit.io/fluent/fluent-bit:5.2.1
+    profiles: ["live"]
+    command: ["-c", "/work/fluent-bit.conf"]
+    env_file: ./runtime/relay.env
+    volumes:
+      - ./fluent-bit:/work:ro
+      - ./runtime/logs:/logs:ro
+      - ./runtime/state:/state
+volumes:
+  tx-db:
+  rx-db:

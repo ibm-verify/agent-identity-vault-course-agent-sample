@@ -1,0 +1,24 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const tx=fs.readFileSync('antenna/transmitter/js/iai_agent_registry_mapper.js','utf8');
+const rx=fs.readFileSync('antenna/receiver/js/vault_iai_agent_action.js.template','utf8').replace('__RELAY_KEY__','"test-only"');
+const id='01a2540a-debc-7495-9231-c2903b836fa6',audit='7f06799e-aad8-4121-991d-2f39880a76c8';
+const event={id:audit,time:'2026-12-08T05:05:47.370748473Z',type:'audit',event_type:'management',data:{id,resource:'ai_agent',result:'success',action:'modified',status:'ACTIVE',modified:[{status:{old:'UNDER_REVIEW',new:'ACTIVE'}}]}};
+function run(code,e,http={}){let c={event:{reserved:true},eventStr:JSON.stringify(e),http,logger:{info(){}},importClass(){}};vm.createContext(c);vm.runInContext(code,c);return c;}
+let set=run(tx,event).outputData.ssfEvents[0];assert.equal(set.sub_id.id,id);assert.equal(set.txn,audit);
+const PATCH="urn:ietf:params:scim:event:prov:patch:full",CREATE="urn:ietf:params:scim:event:prov:create:full",DELETE="https://example.invalid/events/iai-agent-lifecycle";
+assert.equal(set.events[PATCH].data.Operations[0].value,"ACTIVE");
+assert.equal(set.events[PATCH].data.Operations[0].path,"status");
+let created=run(tx,{...event,data:{...event.data,action:"created",status:"UNDER_REVIEW"}}).outputData.ssfEvents[0];
+assert.equal(created.events[CREATE].data.id,id);
+assert.equal(created.events[CREATE].data.status,"UNDER_REVIEW");
+let deleted=run(tx,{...event,data:{...event.data,action:"deleted",status:undefined,modified:undefined}}).outputData.ssfEvents[0];
+assert.equal(deleted.events[DELETE].action,"deleted");
+for (const [payload,action] of [[created,"created"],[deleted,"deleted"]]) run(rx,{claimsJson:payload},{post(o,u,b){assert.equal(JSON.parse(b).action,action);return {status:200};}});
+assert.throws(()=>run(rx,{claimsJson:{...created,sub_id:{...created.sub_id,id:audit}}},{post(){throw "unexpected";}}));
+for(const e of [{...event,data:{...event.data,modified:[{externalIds:{new:['x'],old:null}}]}},{...event,data:{...event.data,result:'failure'}},{...event,type:'debug'}])assert.equal(run(tx,e).outputData.ssfEvents.length,0);
+assert.equal(run(tx,{...event,data:{...event.data,action:'deleted',status:undefined,modified:undefined}}).outputData.ssfEvents.length,1);
+assert.equal(run(tx,[event,event]).outputData.ssfEvents.length,2);
+let calls=0;run(rx,{claimsJson:set},{post(o,url,b){calls++;assert.equal(url,'http://sync-relay:8080/reconcile');assert.equal(o.headers['X-Lab-Key'],'test-only');assert.equal(JSON.parse(b).agent_id,id);return {status:200};}});assert.equal(calls,1);
+assert.throws(()=>run(rx,{claimsJson:{...set,txn:'bad'}},{post(){throw 'unexpected';}}));
+assert.throws(()=>run(rx,{claimsJson:set},{post(){return {status:503};}}));
+console.log('PASS: mapper filters, deletion without status, batch mapping, receiver validation and failure behavior');

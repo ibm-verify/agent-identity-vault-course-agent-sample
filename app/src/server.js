@@ -3,7 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 'use strict';
-require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
+const deployment=process.env.IAI_DEPLOYMENT||'saas';
+if(deployment==='standalone') require('./standalone/environment').load();
+else if(deployment==='saas') require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
+else throw Error('Unsupported deployment profile');
 const express = require('express');
 const session = require('express-session');
 const axios = require('axios');
@@ -11,7 +14,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { Issuer, generators, custom } = require('openid-client');
 const { listCourses, findCourse } = require('./services/catalog');
-const { getActorToken, exchangeForOboToken } = require('./services/verify');
+const identity=deployment==='standalone'?require('./standalone/verify'):require('./services/verify');
+const { getActorToken, exchangeForOboToken }=identity;
 const { readPremiumApiKey } = require('./services/vault');
 const { safeClaims } = require('./utils/jwt');
 
@@ -59,7 +63,8 @@ async function initOidc() {
     client_id: process.env.WEB_CLIENT_ID,
     client_secret: process.env.WEB_CLIENT_SECRET,
     redirect_uris: [process.env.REDIRECT_URI],
-    response_types: ['code']
+    response_types: ['code'],
+    ...(deployment==='standalone'?{token_endpoint_auth_method:'client_secret_post'}:{})
   });
 }
 
@@ -74,11 +79,13 @@ app.get('/login', (req, res) => {
   const state = generators.state();
   req.session.codeVerifier = codeVerifier;
   req.session.state = state;
+  if(deployment==='standalone') req.session.nonce=generators.nonce();
   res.redirect(oidcClient.authorizationUrl({
     scope: process.env.WEB_SCOPE || 'openid profile email',
     code_challenge: generators.codeChallenge(codeVerifier),
     code_challenge_method: 'S256',
-    state
+    state,
+    ...(deployment==='standalone'?{nonce:req.session.nonce}:{})
   }));
 });
 
@@ -87,9 +94,11 @@ app.get('/callback', async (req, res, next) => {
     const params = oidcClient.callbackParams(req);
     const tokenSet = await oidcClient.callback(process.env.REDIRECT_URI, params, {
       code_verifier: req.session.codeVerifier,
-      state: req.session.state
+      state: req.session.state,
+      ...(deployment==='standalone'?{nonce:req.session.nonce}:{})
     });
     const claims = tokenSet.claims();
+    if(deployment==='standalone') await identity.validateHuman(tokenSet.access_token,claims);
     req.session.user = claims;
     req.session.subjectAccessToken = tokenSet.access_token;
     req.session.enrollments = [];
@@ -139,7 +148,7 @@ app.post('/enroll', requireLogin, async (req, res) => {
     const actorToken = await getActorToken();
     flow.push(trace('actor-token', 'OK', { claims: safeClaims(actorToken) }));
 
-    const exchange = await exchangeForOboToken(req.session.subjectAccessToken, actorToken, {courseId:course.id,reference:correlationId});
+    const exchange = deployment==='standalone' ? await exchangeForOboToken(req.session.subjectAccessToken, actorToken, {courseId:course.id,reference:correlationId}, req.session.user) : await exchangeForOboToken(req.session.subjectAccessToken, actorToken, {courseId:course.id,reference:correlationId});
     flow.push(trace('task-token-exchange', 'OK', {claims:exchange.taskClaims}));
     flow.push(trace('credential-token-exchange', 'OK', {
       authorization_details: exchange.authorizationDetails,
@@ -229,9 +238,8 @@ app.use((error, _req, res, _next) => {
 
 if (require.main === module) {
   initOidc()
-    .then(() => app.listen(Number(process.env.PORT || 4000), () => {
-      console.log(`Course demo listening at http://localhost:${process.env.PORT || 4000}`);
-    }))
+    .then(() => {const ready=()=>console.log(`Course demo listening at http://localhost:${process.env.PORT || 4000}`);
+      return deployment==='standalone'?app.listen(Number(process.env.PORT||4000),'127.0.0.1',ready):app.listen(Number(process.env.PORT||4000),ready);})
     .catch(error => {
       console.error('OIDC initialization failed:', error.message);
       process.exit(1);
