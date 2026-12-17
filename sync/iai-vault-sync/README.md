@@ -35,7 +35,7 @@ chmod 600 config.env
 ${EDITOR:-vi} config.env
 ```
 
-Set `IAI_CONTAINER` to the running IAI container (`docker ps`), `IAI_CONNECTION_ENV` to the existing CLI connection file, `VAULT_ADDR` and `VAULT_PROFILE` to the UC3 Vault and its IAI OAuth profile, `VAULT_AUDIENCE` to the app `CREDENTIAL_AUDIENCE`, and the three `STREAM_*` values. Keep the UC3 policy names unless they conflict with existing policies. `PUBLIC_CA_BUNDLE` must be a readable CA bundle. Export the approved Vault token privately in each setup or worker shell before running a recipe command; for example:
+Set `IAI_CONTAINER` to the running IAI container (`docker ps`), `IAI_CONNECTION_ENV` to the existing CLI connection file, `VAULT_ADDR` and `VAULT_PROFILE` to the UC3 Vault and its IAI OAuth profile, `VAULT_AUDIENCE` to the app `CREDENTIAL_AUDIENCE`, and the three `STREAM_*` values (API security application credentials). Keep the UC3 policy names unless they conflict with existing policies. `PUBLIC_CA_BUNDLE` must be a readable CA bundle. Export the approved Vault token privately in each setup or worker shell before running a recipe command; for example:
 
 ```bash
 read -rsp 'Vault lab token: ' VAULT_TOKEN; echo

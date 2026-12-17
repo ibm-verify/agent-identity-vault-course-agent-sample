@@ -63,10 +63,16 @@ Use the trusted CA configured during **Installing and configuring the IBM Agent 
 export IAI_CONTAINER='<running-IAI-container-name>'
 # Copy to a new file; do not overwrite the existing trusted CA.
 docker cp "$IAI_CONTAINER:/var/ais/certs/server.crt" "$HOME/iai-cli/iai-tls-candidate.crt" &&
-openssl x509 -in "$HOME/iai-cli/iai-tls-candidate.crt" -noout -subject -issuer -dates -fingerprint -sha256
+openssl x509 -in "$HOME/iai-cli/iai-tls.crt" -noout -subject -issuer -dates -fingerprint -sha256
 ```
 
 Confirm the certificate fingerprint against the approved deployment certificate before using it. Update the CLI login configuration and `IAI_CA_CERT` in `connection.env` consistently if a trust change is approved. Do not disable TLS verification. Skip certificate extraction if the configured CA is already valid.
+
+```bash
+source "$HOME/iai-cli/connection.env" &&
+test -r "${IAI_CA_CERT:?}" && echo "Using CA: $IAI_CA_CERT"
+```
+
 
 For local Docker, check the internal service health endpoint (not the management/OAuth port).
 
@@ -303,6 +309,37 @@ Use Vault 2.1+ with the necessary agent authorization features. In the existing 
 export VAULT_ADDR=http://127.0.0.1:8200
 vault status
 export VAULT_OAUTH_PROFILE=iai
+vault read -format=json "sys/config/oauth-resource-server/$VAULT_OAUTH_PROFILE" | jq '.data|{issuer_id,use_jwks,jwks_uri,user_claim,actor_claim,enabled,optional_authorization_details,audiences}'
+```
+
+**Create the profile ONLY if the read above reports that it does not exist** (and no other profile already uses this issuer). `VAULT_AUDIENCE` must equal `CREDENTIAL_AUDIENCE` in `.env.standalone.local`; `IAI`, `IAI_CA_CERT` and `UC3_WORK` come from the earlier steps.
+
+```bash
+export VAULT_AUDIENCE=vault-course-tools   # exactly the app CREDENTIAL_AUDIENCE
+jq -n \
+  --arg i "$IAI/oauth2" \
+  --arg j "$IAI/oauth2/jwks" \
+  --arg aud "$VAULT_AUDIENCE" \
+  --rawfile ca "$IAI_CA_CERT" \
+  '{
+    issuer_id:$i,
+    use_jwks:true,
+    jwks_uri:$j,
+    jwks_ca_pem:$ca,
+    audiences:[$aud],
+    user_claim:"sub",
+    actor_claim:"act.sub",
+    supported_algorithms:["RS256"],
+    jwt_type:"access_token",
+    optional_authorization_details:false,
+    enabled:true
+  }' > "$UC3_WORK/vault-profile-create.json"
+
+vault write \
+  "sys/config/oauth-resource-server/$VAULT_OAUTH_PROFILE" \
+  @"$UC3_WORK/vault-profile-create.json"
+
+# Verify the created profile
 vault read -format=json "sys/config/oauth-resource-server/$VAULT_OAUTH_PROFILE" | jq '.data|{issuer_id,use_jwks,jwks_uri,user_claim,actor_claim,enabled,optional_authorization_details,audiences}'
 ```
 
