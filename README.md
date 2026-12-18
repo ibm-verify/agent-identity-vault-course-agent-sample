@@ -6,6 +6,15 @@ SPDX-License-Identifier: Apache-2.0
 
 # IBM Verify + HashiCorp Vault — Secure Course Agent Tool Credentials
 
+## Choose your deployment
+
+| IBM Agent Identity deployment | Setup guide | Lifecycle synchronization |
+|---|---|---|
+| **SaaS (default)** | [SaaS setup](SETUP-GUIDE.md) | Verify webhook → existing Antenna recipe → Vault |
+| **Standalone** | [Standalone setup](standalone/README.md) | IAI audit logs → Fluent Bit → Antenna → Vault |
+
+Both use the same course portal, permanent AgentID, task and privileged token exchange, and Vault credential authorization. Use only the configuration for your selected deployment. The diagrams and SaaS-specific values below describe the default SaaS path; the standalone guide contains its corresponding architecture and configuration.
+
 | ⚠️ General availability ⚠️ |
 | :--- |
 | This demonstration uses generally available IBM Verify Agent Identity capabilities. Availability may vary by data center and tenant rollout. Confirm that the required capabilities are enabled in your tenant before starting |
@@ -63,7 +72,7 @@ The token roles are:
 
 The credential JWT retains generated `act`, including any nested actor history. Vault resolves its subject and immediate actor through the same agent alias. This flow does not require a separate Vault identity for each human.
 
-## Agent onboarding and synchronization
+## Agent onboarding and synchronization — SaaS
 
 Complete onboarding and synchronization before runtime credential access:
 
@@ -83,7 +92,9 @@ The required Vault state is:
 
 The alias uses the **permanent Verify AgentID**, rather than the runtime OAuth client ID. Replacing runtime credentials therefore does not require changing the Vault alias, provided the replacement client is properly associated, authorized, and configured to issue the same trusted AgentID.
 
-## Start here
+## Start here — SaaS
+
+For standalone, follow [the standalone setup guide](standalone/README.md) instead of the steps below.
 
 1. Read [START-HERE.md](START-HERE.md).
 2. Follow [SETUP-GUIDE.md](SETUP-GUIDE.md) from the beginning. It includes prerequisites, commands, console configuration, expected results, and checkpoints.
@@ -127,7 +138,10 @@ A PKI-only environment is unsuitable for this KV-based demonstration. Complete t
 | `config/` | Course catalogue |
 | `verify/` | Authorization detail schemas and token helpers |
 | `vault/` | Policies, OAuth configuration, bootstrap and validation helpers |
-| `sync/antenna/` | Antenna synchronization implementation |
+| `sync/antenna/` | Existing SaaS Antenna recipe |
+| `sync/iai-vault-sync/` | Standalone Fluent Bit, Antenna and Vault synchronization recipe |
+| `standalone/` | Standalone configuration and provisioning guide |
+| `.env.standalone.example` | Standalone application configuration template |
 | `sync/custom-adapter/` | Synchronization contract for alternative integrations |
 | `postman/` | API collection and environment template |
 | `scripts/` | Workstation and application configuration helpers |

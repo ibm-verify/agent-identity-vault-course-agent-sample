@@ -1,0 +1,32 @@
+importClass(logger);
+importClass(http);
+(function () {
+    var wrapper = JSON.parse(eventStr);
+    var claims = wrapper.claimsJson || wrapper;
+    if (typeof claims === "string") claims = JSON.parse(claims);
+    var events = claims.events || {};
+    var create = events["urn:ietf:params:scim:event:prov:create:full"];
+    var patch = events["urn:ietf:params:scim:event:prov:patch:full"];
+    var lifecycle = events["https://example.invalid/events/iai-agent-lifecycle"];
+    if (!create && !patch && !lifecycle) return;
+    if (Number(!!create)+Number(!!patch)+Number(!!lifecycle)!==1) throw "Ambiguous lifecycle event";
+    var uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    var subject=claims.sub_id || {};
+    if (subject.format !== "opaque" || !uuid.test(subject.id || "") || subject.uri !== "/Agents/"+subject.id || !uuid.test(claims.txn || "")) throw "Invalid IAI lifecycle subject or transaction";
+    var job;
+    if (lifecycle) {
+        if (subject.id !== lifecycle.agent_id || claims.txn !== lifecycle.audit_id || ["created","modified","deleted"].indexOf(lifecycle.action)<0) throw "Invalid legacy lifecycle event";
+        job=lifecycle;
+    } else {
+        if (create && (!create.data || create.data.id!==subject.id || !Array.isArray(create.data.schemas) || create.data.schemas.indexOf("urn:ietf:params:scim:schemas:core:ibm:2.0:Agent")<0)) throw "Invalid create resource";
+        if (patch && (!patch.data || !Array.isArray(patch.data.schemas) || patch.data.schemas.indexOf("urn:ietf:params:scim:api:messages:2.0:PatchOp")<0 || !Array.isArray(patch.data.Operations) || !patch.data.Operations.length || !patch.data.Operations.every(function(op){return op.op==="replace" && op.path==="status" && typeof op.value==="string";}))) throw "Invalid lifecycle patch";
+        // Preserve the original audit timestamp for stable deduplication.
+        var auditTime=(create || patch).audit_time;
+        if (typeof auditTime!=="string" || !auditTime) throw "Missing audit timestamp";
+        job={agent_id:subject.id,audit_id:claims.txn,action:create?"created":"modified",event_time:auditTime};
+    }
+    var res=http.post({headers:{"Content-Type":"application/json","X-Lab-Key":__RELAY_KEY__}},"http://sync-relay:8080/reconcile",JSON.stringify(job));
+    var m=String(res.status).match(/[0-9]+/); var code=m?parseInt(m[0],10):0;
+    if (code<200 || code>=300) throw "Relay queue submission failed HTTP "+code;
+    logger.info("IAI queued agent="+job.agent_id+" audit="+job.audit_id);
+})();
